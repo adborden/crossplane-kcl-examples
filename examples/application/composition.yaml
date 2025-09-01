@@ -1,0 +1,65 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: function-kcl-application
+spec:
+  compositeTypeRef:
+    apiVersion: kcl.a14n.net/v1alpha1
+    kind: Application
+  mode: Pipeline
+  pipeline:
+    - step: apply-function
+      functionRef:
+        name: function-kcl
+      input:
+        apiVersion: krm.kcl.dev/v1alpha1
+        kind: KCLInput
+        spec:
+          dependencies: |
+            k8s = "1.32.4"
+          config:
+            vendor: true
+          source: |
+            import k8s.api.apps.v1 as k8s
+
+            oxr = option("params").oxr
+
+            deployment = k8s.Deployment {
+              metadata.name = "example"
+              spec.replicas = oxr.spec.replicas
+              spec.selector.matchLabels = {
+                app = "example"
+              }
+              spec.template.metadata.labels = {
+                app = "example"
+              }
+              spec.template.spec.containers = [
+                {
+                  name = "example"
+                  image = oxr.spec.image or "nginx:latest"
+                  ports = [
+                    {
+                      containerPort = 80
+                    }
+                  ]
+                }
+              ]
+            }
+
+            object = {
+              apiVersion = "kubernetes.crossplane.io/v1alpha2"
+              kind = "Object"
+              metadata.name = "deployment"
+              spec.forProvider.manifest = deployment
+            }
+
+            dxr = {
+              **option("params").dxr,
+              status.example = "ok"
+            }
+
+            items = [object, dxr]
+    - step: automatically-detect-ready-composed-resources
+      functionRef:
+        name: function-auto-ready
